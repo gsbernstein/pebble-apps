@@ -40,18 +40,28 @@ function state(id: string): DeviceState {
     setpointF: null,
     ambientC: null,
     temperatureUnit: null,
+    running: null,
+    paused: null,
+    pausable: null,
+    docked: null,
   };
 }
 
 function fakeFoyer(devices: Device[]) {
   const setOnOff = vi.fn(async (id: string) => state(id));
   const setBrightness = vi.fn(async (id: string) => state(id));
+  const setRunning = vi.fn(async (id: string) => state(id));
+  const setPaused = vi.fn(async (id: string) => state(id));
+  const dock = vi.fn(async (id: string) => state(id));
   const foyer = {
     getHomeGraph: vi.fn(async () => ({ homes: [], devices })),
     setOnOff,
     setBrightness,
+    setRunning,
+    setPaused,
+    dock,
   } as unknown as FoyerClient;
-  return { foyer, setOnOff, setBrightness };
+  return { foyer, setOnOff, setBrightness, setRunning, setPaused, dock };
 }
 
 describe('capability-aware device-name aliases', () => {
@@ -199,5 +209,38 @@ describe('id selector', () => {
 
     expect(setOnOff).toHaveBeenCalledOnce();
     expect(setOnOff).toHaveBeenCalledWith('b', 'agent', 'partner', false);
+  });
+});
+
+describe('start/stop and dock controls', () => {
+  it('starts, pauses, stops, and docks a vacuum and tolerates trailing "vacuum"', async () => {
+    const vac: Device = {
+      ...device('Roborock', ['start_stop', 'dock'], 'vac-1'),
+      type: 'action.devices.types.VACUUM',
+    };
+    const { foyer, setRunning, setPaused, dock } = fakeFoyer([vac]);
+
+    await callServerTool(foyer, passcodes, 'start', { name: 'the roborock vacuum' });
+    await callServerTool(foyer, passcodes, 'set_paused', { id: 'vac-1', paused: true });
+    await callServerTool(foyer, passcodes, 'stop', { type: 'vacuum' });
+    await callServerTool(foyer, passcodes, 'dock', { name: 'roborock vacuum' });
+
+    expect(setRunning).toHaveBeenNthCalledWith(1, 'vac-1', 'agent', 'partner', true);
+    expect(setPaused).toHaveBeenCalledWith('vac-1', 'agent', 'partner', true);
+    expect(setRunning).toHaveBeenNthCalledWith(2, 'vac-1', 'agent', 'partner', false);
+    expect(dock).toHaveBeenCalledWith('vac-1', 'agent', 'partner');
+  });
+
+  it('skips devices lacking start_stop or dock capability', async () => {
+    const lamp = device('Lamp', ['on_off'], 'lamp-1');
+    const { foyer, setRunning, dock } = fakeFoyer([lamp]);
+
+    const r1 = await callServerTool(foyer, passcodes, 'start', { id: 'lamp-1' });
+    const r2 = await callServerTool(foyer, passcodes, 'dock', { id: 'lamp-1' });
+
+    expect(setRunning).not.toHaveBeenCalled();
+    expect(dock).not.toHaveBeenCalled();
+    expect(r1).toMatchObject([{ id: 'lamp-1', ok: false, error: 'skipped: does not support start/stop' }]);
+    expect(r2).toMatchObject([{ id: 'lamp-1', ok: false, error: 'skipped: does not support dock' }]);
   });
 });

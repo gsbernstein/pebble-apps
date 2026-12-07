@@ -1,7 +1,7 @@
 {
   "name": "googlehome",
   "author": "Core Devices",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "keywords": [
     "pebble-app"
   ],
@@ -153,6 +153,22 @@
             ],
             "ambient_temperature": [
               "numericValue",
+              "shortText"
+            ],
+            "running": [
+              "boolean",
+              "shortText"
+            ],
+            "paused": [
+              "boolean",
+              "shortText"
+            ],
+            "pausable": [
+              "boolean",
+              "shortText"
+            ],
+            "docked": [
+              "boolean",
               "shortText"
             ]
           },
@@ -739,6 +755,200 @@
               "type": {
                 "type": "string",
                 "description": "Device type suffix, normally scene."
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "id"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "required": [
+                  "room"
+                ]
+              },
+              {
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "start",
+          "description": "Start matching start/stop devices such as robot vacuums, washers, or sprinklers. Requires at least one selector: id, name, room, or type.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Exact device id (a home/device instanceId); targets only that device."
+              },
+              "name": {
+                "type": "string",
+                "description": "Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action."
+              },
+              "room": {
+                "type": "string",
+                "description": "Exact room name, case-insensitive."
+              },
+              "type": {
+                "type": "string",
+                "description": "Device type suffix such as vacuum, mop, washer, or sprinkler."
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "id"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "required": [
+                  "room"
+                ]
+              },
+              {
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "stop",
+          "description": "Stop matching start/stop devices such as robot vacuums, washers, or sprinklers. Requires at least one selector: id, name, room, or type.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Exact device id (a home/device instanceId); targets only that device."
+              },
+              "name": {
+                "type": "string",
+                "description": "Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action."
+              },
+              "room": {
+                "type": "string",
+                "description": "Exact room name, case-insensitive."
+              },
+              "type": {
+                "type": "string",
+                "description": "Device type suffix such as vacuum, mop, washer, or sprinkler."
+              }
+            },
+            "anyOf": [
+              {
+                "required": [
+                  "id"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "required": [
+                  "room"
+                ]
+              },
+              {
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "set_paused",
+          "description": "Pause or resume matching pausable start/stop devices such as robot vacuums.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Exact device id (a home/device instanceId); targets only that device."
+              },
+              "name": {
+                "type": "string",
+                "description": "Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action."
+              },
+              "room": {
+                "type": "string",
+                "description": "Exact room name, case-insensitive."
+              },
+              "type": {
+                "type": "string",
+                "description": "Device type suffix such as vacuum, mop, or washer."
+              },
+              "paused": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "paused"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "id"
+                ]
+              },
+              {
+                "required": [
+                  "name"
+                ]
+              },
+              {
+                "required": [
+                  "room"
+                ]
+              },
+              {
+                "required": [
+                  "type"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "dock",
+          "description": "Send matching dockable devices (such as robot vacuums) back to their charging dock. Requires at least one selector: id, name, room, or type.",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Exact device id (a home/device instanceId); targets only that device."
+              },
+              "name": {
+                "type": "string",
+                "description": "Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action."
+              },
+              "room": {
+                "type": "string",
+                "description": "Exact room name, case-insensitive."
+              },
+              "type": {
+                "type": "string",
+                "description": "Device type suffix, normally vacuum."
               }
             },
             "anyOf": [

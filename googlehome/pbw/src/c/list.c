@@ -91,7 +91,7 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *d
   if (status) {
     GColor c = hi ? PBL_IF_COLOR_ELSE(GColorLightGray, GColorBlack) : online ? DIM_COLOR : PBL_IF_COLOR_ELSE(GColorDarkGray, GColorWhite);
 #ifdef PBL_COLOR
-    if (online && (d->flags & (FLAG_ON | FLAG_LOCKED))) c = kind_accent(d);
+    if (online && (d->flags & (FLAG_ON | FLAG_LOCKED | FLAG_RUNNING))) c = kind_accent(d);
 #endif
     graphics_context_set_text_color(ctx, c);
     graphics_draw_text(ctx, d->status, fonts_get_system_font(FONT_KEY_GOTHIC_14), GRect(x, name_y + 20, w, 18),
@@ -119,6 +119,13 @@ static void select_long(MenuLayer *menu, MenuIndex *index, void *ctx) {
     d->flags ^= FLAG_ON;
     strncpy(d->status, on ? "On" : "Off", sizeof(d->status));
     send_action(d->key, OP_POWER, on);
+    vibes_short_pulse();
+  } else if (d->flags & FLAG_CAN_START_STOP) {
+    bool run = !(d->flags & FLAG_RUNNING);
+    if (run) d->flags = (d->flags | FLAG_RUNNING) & ~(FLAG_PAUSED | FLAG_DOCKED);
+    else d->flags &= ~(FLAG_RUNNING | FLAG_PAUSED);
+    strncpy(d->status, run ? "Starting…" : "Stopping…", sizeof(d->status));
+    send_action(d->key, OP_START_STOP, run);
     vibes_short_pulse();
   } else if ((d->flags & FLAG_CAN_LOCK) && !(d->flags & FLAG_LOCKED)) {
     d->flags |= FLAG_LOCKED;

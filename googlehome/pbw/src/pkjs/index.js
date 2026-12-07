@@ -15,11 +15,16 @@ var PLUGIN_UUID = 'd93ea4f2-6bb2-4f51-a766-29dbe481c170';
 var MAX_DEVICES = 48;
 
 var CMD = { HELLO: 1, DEVICE: 2, ACT: 3, TOAST: 4 };
-var OP = { POWER: 1, BRIGHT: 2, CTEMP: 3, VOLUME: 4, SETPT: 5, MODE: 6, LOCK: 7, FAV: 8, SCENE: 9 };
-var KIND = { GENERIC: 0, LIGHT: 1, OUTLET: 2, SWITCH: 3, THERMOSTAT: 4, LOCK: 5, SPEAKER: 6, TV: 7, FAN: 8 };
+var OP = {
+  POWER: 1, BRIGHT: 2, CTEMP: 3, VOLUME: 4, SETPT: 5, MODE: 6, LOCK: 7, FAV: 8, SCENE: 9,
+  START_STOP: 10, PAUSE: 11, DOCK: 12
+};
+var KIND = { GENERIC: 0, LIGHT: 1, OUTLET: 2, SWITCH: 3, THERMOSTAT: 4, LOCK: 5, SPEAKER: 6, TV: 7, FAN: 8, VACUUM: 9 };
 var FLAG = {
   ON: 1, ONLINE: 2, FAV: 4, CAN_POWER: 8, CAN_BRIGHT: 16, CAN_CTEMP: 32, CAN_VOLUME: 64,
-  CAN_LOCK: 128, CAN_THERMO: 256, LOCKED: 512, FAHRENHEIT: 1024, CAN_SCENE: 2048
+  CAN_LOCK: 128, CAN_THERMO: 256, LOCKED: 512, FAHRENHEIT: 1024, CAN_SCENE: 2048,
+  CAN_START_STOP: 4096, CAN_DOCK: 8192, RUNNING: 16384, PAUSED: 32768, DOCKED: 65536,
+  CAN_PAUSE: 131072
 };
 var MODES = ['', 'off', 'heat', 'cool', 'eco', 'heatcool'];
 var MODE_LABEL = ['', 'Off', 'Heat', 'Cool', 'Eco', 'Heat·Cool'];
@@ -149,8 +154,10 @@ function kindOf(type, caps) {
   if (/speaker|audio/.test(t)) return KIND.SPEAKER;
   if (/tv|display|settop|remote/.test(t)) return KIND.TV;
   if (/fan|purifier/.test(t)) return KIND.FAN;
+  if (/vacuum|mop/.test(t)) return KIND.VACUUM;
   if (caps.thermostat) return KIND.THERMOSTAT;
   if (caps.lock) return KIND.LOCK;
+  if (caps.dock) return KIND.VACUUM;
   if (caps.brightness) return KIND.LIGHT;
   if (caps.volume) return KIND.SPEAKER;
   return caps.on_off ? KIND.SWITCH : KIND.GENERIC;
@@ -181,7 +188,7 @@ function deviceFrom(instance) {
     kind: kindOf(text(p.type), caps),
     caps: caps,
     favorite: mock ? favorites().indexOf(instance.instanceId) >= 0 : bool(p.favorite),
-    hasState: p.online != null || p.on != null || p.locked != null || p.setpoint != null,
+    hasState: p.online != null || p.on != null || p.locked != null || p.setpoint != null || p.running != null || p.docked != null,
     online: caps.scene || bool(p.online) !== false,
     on: bool(p.on),
     brightness: num(p.brightness),
@@ -190,7 +197,11 @@ function deviceFrom(instance) {
     locked: bool(p.locked),
     mode: modeCode(text(p.thermostat_mode)),
     setpoint: num(p.setpoint),
-    ambient: num(p.ambient_temperature)
+    ambient: num(p.ambient_temperature),
+    running: bool(p.running),
+    paused: bool(p.paused),
+    pausable: bool(p.pausable),
+    docked: bool(p.docked)
   };
 }
 
@@ -205,6 +216,12 @@ function statusOf(d) {
     return parts.join(' ') || 'Thermostat';
   }
   if (d.caps.lock && d.locked != null) return d.locked ? 'Locked' : 'Unlocked';
+  if (d.caps.start_stop || d.caps.dock) {
+    if (d.running) return 'Running';
+    if (d.paused) return 'Paused';
+    if (d.docked) return 'Docked';
+    if (d.running === false) return 'Stopped';
+  }
   if (d.on === false) return 'Off';
   if (d.brightness != null && d.caps.brightness) return 'On · ' + Math.round(d.brightness) + '%';
   if (d.volume != null && d.caps.volume && d.on == null) return 'Volume ' + Math.round(d.volume) + '%';
@@ -223,6 +240,12 @@ function rowFor(d, index, total) {
   if (d.caps.lock) flags |= FLAG.CAN_LOCK;
   if (d.caps.thermostat) flags |= FLAG.CAN_THERMO;
   if (d.caps.scene) flags |= FLAG.CAN_SCENE;
+  if (d.caps.start_stop) flags |= FLAG.CAN_START_STOP;
+  if (d.caps.dock) flags |= FLAG.CAN_DOCK;
+  if (d.running) flags |= FLAG.RUNNING;
+  if (d.paused) flags |= FLAG.PAUSED;
+  if (d.docked) flags |= FLAG.DOCKED;
+  if (d.caps.start_stop && (d.pausable || d.paused)) flags |= FLAG.CAN_PAUSE;
   if (d.locked) flags |= FLAG.LOCKED;
   if (fahrenheit) flags |= FLAG.FAHRENHEIT;
   var setpoint = toUnit(d.setpoint);
@@ -261,7 +284,7 @@ function sendRows(force) {
   });
 }
 
-var STATE_FIELDS = ['online', 'on', 'brightness', 'ctemp', 'volume', 'locked', 'mode', 'setpoint', 'ambient'];
+var STATE_FIELDS = ['online', 'on', 'brightness', 'ctemp', 'volume', 'locked', 'mode', 'setpoint', 'ambient', 'running', 'paused', 'pausable', 'docked'];
 
 function onDevices(instances) {
   var previous = {};
@@ -313,6 +336,9 @@ function actionFor(d, op, value) {
     case OP.MODE: return { action: 'set_thermostat', args: { mode: MODES[value] } };
     case OP.LOCK: return { action: value ? 'lock' : 'unlock', args: {} };
     case OP.SCENE: return { action: 'activate_scene', args: {} };
+    case OP.START_STOP: return { action: value ? 'start' : 'stop', args: {} };
+    case OP.PAUSE: return { action: 'set_paused', args: { paused: !!value } };
+    case OP.DOCK: return { action: 'dock', args: {} };
   }
   return null;
 }
@@ -325,6 +351,9 @@ function applyLocally(d, op, value) {
   else if (op === OP.SETPT) d.setpoint = fahrenheit ? (value / 10 - 32) * 5 / 9 : value / 10;
   else if (op === OP.MODE) d.mode = value;
   else if (op === OP.LOCK) d.locked = !!value;
+  else if (op === OP.START_STOP) { d.running = !!value; d.paused = false; if (value) d.docked = false; }
+  else if (op === OP.PAUSE) { d.paused = !!value; d.running = !value; }
+  else if (op === OP.DOCK) { d.running = false; d.paused = false; d.docked = true; }
 }
 
 function indexOfKey(key) {
@@ -382,7 +411,8 @@ var MOCK = [
   ['6', 'Coffee Maker', 'Kitchen', 'action.devices.types.OUTLET', 'on_off', { on: false }],
   ['7', 'Pendant Lights', 'Kitchen', 'action.devices.types.LIGHT', 'on_off, brightness', { on: true, brightness: 100 }],
   ['8', 'Ceiling Fan', 'Bedroom', 'action.devices.types.FAN', 'on_off', { on: false, online: false }],
-  ['9', 'Evening', 'Unassigned', 'action.devices.types.SCENE', 'scene', { online: false }]
+  ['9', 'Evening', 'Unassigned', 'action.devices.types.SCENE', 'scene', { online: false }],
+  ['10', 'Roborock', 'Living Room', 'action.devices.types.VACUUM', 'start_stop, dock', { running: false, paused: false, pausable: true, docked: true }]
 ];
 
 function mockInstances() {
@@ -390,7 +420,7 @@ function mockInstances() {
     var p = { name: { shortText: { text: m[1] } }, room: { shortText: { text: m[2] } }, type: { shortText: { text: m[3] } }, capabilities: { longText: { text: m[4] } } };
     var s = m[5];
     p.online = { boolean: { value: s.online !== false } };
-    ['on', 'locked'].forEach(function (k) { if (k in s) p[k] = { boolean: { value: s[k] } }; });
+    ['on', 'locked', 'running', 'paused', 'pausable', 'docked'].forEach(function (k) { if (k in s) p[k] = { boolean: { value: s[k] } }; });
     ['brightness', 'color_temperature', 'volume', 'setpoint', 'ambient_temperature'].forEach(function (k) {
       if (k in s) p[k] = { numericValue: { value: s[k] } };
     });

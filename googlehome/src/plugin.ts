@@ -169,6 +169,10 @@ async function deviceInstances(foyer: FoyerClient) {
     if (state?.thermostatMode != null) properties.thermostat_mode = shortText(state.thermostatMode);
     if (typeof state?.setpointC === 'number') properties.setpoint = numberReading(state.setpointC, '°C');
     if (typeof state?.ambientC === 'number') properties.ambient_temperature = numberReading(state.ambientC, '°C');
+    if (typeof state?.running === 'boolean') properties.running = booleanReading(state.running);
+    if (typeof state?.paused === 'boolean') properties.paused = booleanReading(state.paused);
+    if (typeof state?.pausable === 'boolean') properties.pausable = booleanReading(state.pausable);
+    if (typeof state?.docked === 'boolean') properties.docked = booleanReading(state.docked);
     return { instanceId: device.id, properties };
   });
 }
@@ -220,11 +224,13 @@ Pebble.registerSourceHandler(async function (request: any, respond: any) {
 
 const ACTIONS = new Set([
   'turn_on', 'turn_off', 'set_brightness', 'set_color_temperature', 'set_volume', 'set_muted',
-  'lock', 'unlock', 'set_thermostat', 'media_control', 'activate_scene', 'run_automation', 'set_favorite',
+  'lock', 'unlock', 'set_thermostat', 'media_control', 'activate_scene', 'start', 'stop',
+  'set_paused', 'dock', 'run_automation', 'set_favorite',
 ]);
 const DEVICE_ACTIONS = new Set([
   'turn_on', 'turn_off', 'set_brightness', 'set_color_temperature', 'set_volume', 'set_muted',
-  'lock', 'unlock', 'set_thermostat', 'media_control', 'activate_scene',
+  'lock', 'unlock', 'set_thermostat', 'media_control', 'activate_scene', 'start', 'stop',
+  'set_paused', 'dock',
 ]);
 
 function hasSelector(args: Record<string, unknown>): boolean {

@@ -193,6 +193,38 @@ export const TOOLS: ToolDef[] = [
     required: ['command'],
   },
   {
+    name: 'start',
+    description:
+      'Start matching start/stop devices such as robot vacuums, washers, or sprinklers. Scope with ' +
+      'id/name/room/type, e.g. type="vacuum".',
+    properties: selectorProps(),
+    required: [],
+  },
+  {
+    name: 'stop',
+    description:
+      'Stop matching start/stop devices such as robot vacuums, washers, or sprinklers. Scope with ' +
+      'id/name/room/type, e.g. type="vacuum".',
+    properties: selectorProps(),
+    required: [],
+  },
+  {
+    name: 'set_paused',
+    description:
+      'Pause or resume matching pausable start/stop devices such as robot vacuums. Scope with ' +
+      'id/name/room/type, e.g. type="vacuum" paused=true.',
+    properties: selectorProps(['paused', { type: 'boolean', description: 'true = pause, false = resume.' }]),
+    required: ['paused'],
+  },
+  {
+    name: 'dock',
+    description:
+      'Send matching dockable devices (such as robot vacuums) back to their charging dock. Scope ' +
+      'with id/name/room/type, e.g. type="vacuum".',
+    properties: selectorProps(),
+    required: [],
+  },
+  {
     name: 'list_automations',
     description:
       "List the home's automations/routines: name, whether it can be started on demand " +
@@ -281,6 +313,21 @@ const SELECTOR_KIND_WORDS: Record<codec.Capability, ReadonlySet<string>> = {
   lock: new Set(['lock', 'locks']),
   thermostat: new Set(['thermostat', 'thermostats']),
   scene: new Set(['scene', 'scenes']),
+  start_stop: new Set([
+    'vacuum',
+    'vacuums',
+    'robot',
+    'mop',
+    'mops',
+    'mower',
+    'mowers',
+    'washer',
+    'dryer',
+    'dishwasher',
+    'sprinkler',
+    'sprinklers',
+  ]),
+  dock: new Set(['vacuum', 'vacuums', 'robot', 'mop', 'mops', 'mower', 'mowers']),
   media_transport: new Set([
     'speaker',
     'speakers',
@@ -464,6 +511,10 @@ function stateToJson(s: codec.DeviceState): Record<string, unknown> {
     thermostat_mode: s.thermostatMode,
     setpoint_c: s.setpointC,
     ambient_c: s.ambientC,
+    running: s.running,
+    paused: s.paused,
+    pausable: s.pausable,
+    docked: s.docked,
   };
 }
 
@@ -675,6 +726,22 @@ export async function callServerTool(
         foyer.mediaCommand(d.id, agent(d), partner(d), command),
       );
     }
+    case 'start':
+      return applyControl(foyer, args, 'start_stop', 'start/stop', (d) =>
+        foyer.setRunning(d.id, agent(d), partner(d), true),
+      );
+    case 'stop':
+      return applyControl(foyer, args, 'start_stop', 'start/stop', (d) =>
+        foyer.setRunning(d.id, agent(d), partner(d), false),
+      );
+    case 'set_paused': {
+      const paused = requireBool(args, 'paused');
+      return applyControl(foyer, args, 'start_stop', 'start/stop', (d) =>
+        foyer.setPaused(d.id, agent(d), partner(d), paused),
+      );
+    }
+    case 'dock':
+      return applyControl(foyer, args, 'dock', 'dock', (d) => foyer.dock(d.id, agent(d), partner(d)));
     case 'list_automations': {
       const autos = await foyer.listAutomations();
       return autos.map((a) => ({

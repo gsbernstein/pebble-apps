@@ -30,6 +30,7 @@ static bool is_active(const Device *d) {
   if (!(d->flags & FLAG_ONLINE)) return false;
   if (d->flags & FLAG_CAN_THERMO) return d->mode == MODE_HEAT || d->mode == MODE_COOL || d->mode == MODE_AUTO || d->mode == MODE_ECO;
   if (d->flags & FLAG_CAN_LOCK) return d->flags & FLAG_LOCKED;
+  if (d->flags & FLAG_CAN_START_STOP) return d->flags & FLAG_RUNNING;
   return d->flags & FLAG_ON;
 }
 
@@ -41,6 +42,7 @@ GColor kind_accent(const Device *d) {
     case KIND_SPEAKER: case KIND_TV: return GColorVividCerulean;
     case KIND_LOCK: return GColorMalachite;
     case KIND_FAN: return GColorCeleste;
+    case KIND_VACUUM: return GColorMintGreen;
     case KIND_THERMOSTAT:
       return d->mode == MODE_COOL ? GColorPictonBlue : d->mode == MODE_ECO ? GColorMalachite : GColorOrange;
     default: return GColorMelon;
@@ -94,6 +96,11 @@ static void draw_glyph(GContext *ctx, int kind, bool active) {
       line(ctx, 0, 0, 0, -7);
       line(ctx, 0, 0, 6, 4);
       line(ctx, 0, 0, -6, 4);
+      break;
+    case KIND_VACUUM:
+      graphics_draw_circle(ctx, s_c, S(7));
+      graphics_fill_circle(ctx, P(0, -2), S(2));
+      line(ctx, -4, 3, 4, 3);
       break;
     default:
       line(ctx, -7, 0, 0, -7);

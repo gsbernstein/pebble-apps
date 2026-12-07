@@ -66,6 +66,30 @@ describe('UpdateTraits builders (value at type-specific wrapper index)', () => {
     expect(() => codec.buildMediaCommand(OUTSIDE, AGENT, PARTNER, 'next')).toThrow();
   });
 
+  it('buildStartStop — isRunning bool@3', () => {
+    expect(s(codec.buildStartStop(OUTSIDE, AGENT, PARTNER, true))).toBe(
+      `${P}[["startStop",[["isRunning",[null,null,null,1]]]]]]]]`,
+    );
+    expect(s(codec.buildStartStop(OUTSIDE, AGENT, PARTNER, false))).toBe(
+      `${P}[["startStop",[["isRunning",[null,null,null,0]]]]]]]]`,
+    );
+  });
+
+  it('buildPause — isPaused bool@3', () => {
+    expect(s(codec.buildPause(OUTSIDE, AGENT, PARTNER, true))).toBe(
+      `${P}[["startStop",[["isPaused",[null,null,null,1]]]]]]]]`,
+    );
+    expect(s(codec.buildPause(OUTSIDE, AGENT, PARTNER, false))).toBe(
+      `${P}[["startStop",[["isPaused",[null,null,null,0]]]]]]]]`,
+    );
+  });
+
+  it('buildDock — isDocked bool@3 true', () => {
+    expect(s(codec.buildDock(OUTSIDE, AGENT, PARTNER))).toBe(
+      `${P}[["dock",[["isDocked",[null,null,null,1]]]]]]]]`,
+    );
+  });
+
   it('buildGetTraitsRequest shape', () => {
     expect(s(codec.buildGetTraitsRequest([OUTSIDE]))).toBe(`[[["22222222-2222-4222-8222-222222222222"]]]`);
   });
@@ -86,6 +110,10 @@ describe('parse*', () => {
     expect(st.brightnessPct).toBeNull();
     expect(st.muted).toBeNull();
     expect(st.locked).toBeNull();
+    expect(st.running).toBeNull();
+    expect(st.paused).toBeNull();
+    expect(st.pausable).toBeNull();
+    expect(st.docked).toBeNull();
   });
 
   it('parseGetTraits reads rich state', () => {
@@ -98,7 +126,9 @@ describe('parse*', () => {
       `["volume",[["currentVolume",[null,55]],["isMuted",[null,null,null,1]]]],` +
       `["lockUnlock",[["isLocked",[null,null,null,1]],["isJammed",[null,null,null,0]]]],` +
       `["temperatureSetting",[["mode",[null,null,"heat"]],` +
-      `["thermostatTemperatureSetpointC",[null,19.5]],["ambientAirTemperatureC",[null,21.0]]]]` +
+      `["thermostatTemperatureSetpointC",[null,19.5]],["ambientAirTemperatureC",[null,21.0]]]],` +
+      `["startStop",[["isRunning",[null,null,null,1]],["isPaused",[null,null,null,0]]],[[["pausable",[null,null,null,1]]]]],` +
+      `["dock",[["isDocked",[null,null,null,0]]]]` +
       `]]]]`;
     const st = codec.parseGetTraits(JSON.parse(payload))[0];
     expect(st.id).toBe('dev');
@@ -112,6 +142,10 @@ describe('parse*', () => {
     expect(st.thermostatMode).toBe('heat');
     expect(st.setpointC).toBe(19.5);
     expect(st.ambientC).toBe(21.0);
+    expect(st.running).toBe(true);
+    expect(st.paused).toBe(false);
+    expect(st.pausable).toBe(true);
+    expect(st.docked).toBe(false);
   });
 
   it('parseChallenge detects pinNeeded', () => {
@@ -147,9 +181,23 @@ describe('parse*', () => {
       'action.devices.traits.TemperatureSetting',
       'action.devices.traits.TransportControl',
       'action.devices.traits.Scene',
+      'action.devices.traits.StartStop',
+      'action.devices.traits.Dock',
     ]);
     expect([...caps].sort()).toEqual(
-      ['brightness', 'color', 'color_temperature', 'lock', 'media_transport', 'on_off', 'scene', 'thermostat', 'volume'].sort(),
+      [
+        'brightness',
+        'color',
+        'color_temperature',
+        'dock',
+        'lock',
+        'media_transport',
+        'on_off',
+        'scene',
+        'start_stop',
+        'thermostat',
+        'volume',
+      ].sort(),
     );
   });
 });

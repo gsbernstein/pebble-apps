@@ -140,6 +140,43 @@ Activate matching Google Home scenes (scene devices from Hue, TP-Link and other 
 - `room` (string, optional): Exact room name, case-insensitive.
 - `type` (string, optional): Device type suffix, normally scene.
 
+### `start(name?, room?, type?)`
+
+Start matching start/stop devices (such as robot vacuums, washers, or sprinklers). Requires at least one selector: id, name, room, or type.
+
+- `name` (string, optional): Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action.
+- `id` (string, optional): Exact device id (a `home/device` instanceId); targets only that device.
+- `room` (string, optional): Exact room name, case-insensitive.
+- `type` (string, optional): Device type suffix such as vacuum, mop, washer, or sprinkler.
+
+### `stop(name?, room?, type?)`
+
+Stop matching start/stop devices (such as robot vacuums, washers, or sprinklers). Requires at least one selector: id, name, room, or type.
+
+- `name` (string, optional): Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action.
+- `id` (string, optional): Exact device id (a `home/device` instanceId); targets only that device.
+- `room` (string, optional): Exact room name, case-insensitive.
+- `type` (string, optional): Device type suffix such as vacuum, mop, washer, or sprinkler.
+
+### `set_paused(name?, room?, type?, paused)`
+
+Pause or resume matching pausable start/stop devices (such as robot vacuums).
+
+- `name` (string, optional): Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action.
+- `id` (string, optional): Exact device id (a `home/device` instanceId); targets only that device.
+- `room` (string, optional): Exact room name, case-insensitive.
+- `type` (string, optional): Device type suffix such as vacuum, mop, or washer.
+- `paused` (boolean)
+
+### `dock(name?, room?, type?)`
+
+Send matching dockable devices (such as robot vacuums) back to their charging dock. Requires at least one selector: id, name, room, or type.
+
+- `name` (string, optional): Device name, exact preferred; otherwise case-insensitive substring. A trailing device kind is tolerated when it fits the action.
+- `id` (string, optional): Exact device id (a `home/device` instanceId); targets only that device.
+- `room` (string, optional): Exact room name, case-insensitive.
+- `type` (string, optional): Device type suffix, normally vacuum.
+
 ### `run_automation(name)`
 
 Run an existing manually-runnable Google Home household automation by name. This never creates or deletes an automation.
@@ -151,5 +188,5 @@ Run an existing manually-runnable Google Home household automation by name. This
 Read by Index and agents; `instanceId` values in the functions above come from these.
 
 - `home/home`: name, id
-- `home/device`: name, room, type, capabilities, favorite (shown first on the watch), online, on, brightness, color_temperature, volume, muted, locked, thermostat_mode, setpoint, ambient_temperature
+- `home/device`: name, room, type, capabilities, favorite (shown first on the watch), online, on, brightness, color_temperature, volume, muted, locked, thermostat_mode, setpoint, ambient_temperature, running, paused, pausable, docked
 - `home/automation`: name, manually_runnable, starters, actions

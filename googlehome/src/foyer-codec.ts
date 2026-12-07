@@ -42,7 +42,9 @@ export type Capability =
   | 'lock'
   | 'thermostat'
   | 'media_transport'
-  | 'scene';
+  | 'scene'
+  | 'start_stop'
+  | 'dock';
 
 export interface Device {
   id: string;
@@ -71,6 +73,10 @@ export interface DeviceState {
   setpointF: number | null;
   ambientC: number | null;
   temperatureUnit: string | null;
+  running: boolean | null;
+  paused: boolean | null;
+  pausable: boolean | null;
+  docked: boolean | null;
 }
 
 export interface HomeGraph {
@@ -177,6 +183,10 @@ export function parseGetTraits(json: unknown): DeviceState[] {
       setpointF: null,
       ambientC: null,
       temperatureUnit: null,
+      running: null,
+      paused: null,
+      pausable: null,
+      docked: null,
     };
 
     if (traits != null) {
@@ -214,6 +224,16 @@ export function parseGetTraits(json: unknown): DeviceState[] {
               fieldWrappers(arrAt(arrAt(e, 2), 0)).get('temperatureUnit') ?? null,
               2,
             );
+            break;
+          case 'startStop': {
+            if (fields.has('isRunning')) s.running = boolAt(fields.get('isRunning') ?? null, 3);
+            if (fields.has('isPaused')) s.paused = boolAt(fields.get('isPaused') ?? null, 3);
+            const params = fieldWrappers(arrAt(arrAt(e, 2), 0));
+            if (params.has('pausable')) s.pausable = boolAt(params.get('pausable') ?? null, 3);
+            break;
+          }
+          case 'dock':
+            if (fields.has('isDocked')) s.docked = boolAt(fields.get('isDocked') ?? null, 3);
             break;
         }
       }
@@ -334,6 +354,34 @@ export function buildActivateScene(deviceId: string, agentId: string, partnerDev
   return buildUpdate(deviceId, agentId, partnerDeviceId, 'scene', 'deactivate', boolWrapper(false));
 }
 
+/**
+ * StartStop (robot vacuums, washers, sprinklers): `startStop.isRunning` for start/stop and
+ * `startStop.isPaused` for pause/resume. Matches Smart Home state field names; verify against a
+ * live capture if Google refuses it.
+ */
+export function buildStartStop(
+  deviceId: string,
+  agentId: string,
+  partnerDeviceId: string,
+  running: boolean,
+): JsonArr {
+  return buildUpdate(deviceId, agentId, partnerDeviceId, 'startStop', 'isRunning', boolWrapper(running));
+}
+
+export function buildPause(
+  deviceId: string,
+  agentId: string,
+  partnerDeviceId: string,
+  paused: boolean,
+): JsonArr {
+  return buildUpdate(deviceId, agentId, partnerDeviceId, 'startStop', 'isPaused', boolWrapper(paused));
+}
+
+/** Dock (robot vacuums, mops, mowers): send back to charging dock via `dock.isDocked = true`. */
+export function buildDock(deviceId: string, agentId: string, partnerDeviceId: string): JsonArr {
+  return buildUpdate(deviceId, agentId, partnerDeviceId, 'dock', 'isDocked', boolWrapper(true));
+}
+
 export const MEDIA_COMMANDS = ['play', 'pause', 'stop'];
 
 /** Media play/pause/stop via `mediaState.playbackState` (playing/paused/stopped). */
@@ -433,6 +481,12 @@ export function deriveCapabilities(traits: string[]): Set<Capability> {
         break;
       case 'scene':
         caps.add('scene');
+        break;
+      case 'startstop':
+        caps.add('start_stop');
+        break;
+      case 'dock':
+        caps.add('dock');
         break;
     }
   }

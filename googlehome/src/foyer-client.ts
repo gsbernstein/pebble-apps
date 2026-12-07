@@ -135,7 +135,7 @@ export class FoyerClient {
   // Control (existing devices only; no add/delete) ----------------------------------------------
 
   async setOnOff(deviceId: string, agentId: string, partnerDeviceId: string, on: boolean): Promise<codec.DeviceState> {
-    return this.update(deviceId, codec.buildOnOff(deviceId, agentId, partnerDeviceId, on), on);
+    return this.update(deviceId, codec.buildOnOff(deviceId, agentId, partnerDeviceId, on), { onOff: on });
   }
   async setBrightness(deviceId: string, agentId: string, partnerDeviceId: string, pct: number): Promise<codec.DeviceState> {
     return this.update(deviceId, codec.buildBrightness(deviceId, agentId, partnerDeviceId, clamp(pct, 0, 100)));
@@ -166,9 +166,9 @@ export class FoyerClient {
         'UpdateTraits',
         codec.buildLockWithPin(deviceId, agentId, partnerDeviceId, locked, pin),
       );
-      return this.stateFrom(resp2, deviceId, undefined, locked);
+      return this.stateFrom(resp2, deviceId, { locked });
     }
-    return this.stateFrom(resp, deviceId, undefined, locked);
+    return this.stateFrom(resp, deviceId, { locked });
   }
 
   async setThermostat(
@@ -201,6 +201,38 @@ export class FoyerClient {
     return this.update(deviceId, codec.buildActivateScene(deviceId, agentId, partnerDeviceId));
   }
 
+  async setRunning(
+    deviceId: string,
+    agentId: string,
+    partnerDeviceId: string,
+    running: boolean,
+  ): Promise<codec.DeviceState> {
+    return this.update(deviceId, codec.buildStartStop(deviceId, agentId, partnerDeviceId, running), {
+      running,
+      paused: false,
+    });
+  }
+
+  async setPaused(
+    deviceId: string,
+    agentId: string,
+    partnerDeviceId: string,
+    paused: boolean,
+  ): Promise<codec.DeviceState> {
+    return this.update(deviceId, codec.buildPause(deviceId, agentId, partnerDeviceId, paused), {
+      running: !paused,
+      paused,
+    });
+  }
+
+  async dock(deviceId: string, agentId: string, partnerDeviceId: string): Promise<codec.DeviceState> {
+    return this.update(deviceId, codec.buildDock(deviceId, agentId, partnerDeviceId), {
+      running: false,
+      paused: false,
+      docked: true,
+    });
+  }
+
   async listAutomations(): Promise<codec.Automation[]> {
     const structureId = (await this.fetchHomeGraph()).homes[0]?.id;
     if (structureId == null) throw new Error('No structure/home found; cannot list automations.');
@@ -226,16 +258,19 @@ export class FoyerClient {
 
   // Internals -----------------------------------------------------------------------------------
 
-  private async update(deviceId: string, body: codec.JsonArr, fallbackOnOff?: boolean): Promise<codec.DeviceState> {
+  private async update(
+    deviceId: string,
+    body: codec.JsonArr,
+    fallback?: Partial<Pick<codec.DeviceState, 'onOff' | 'locked' | 'running' | 'paused' | 'docked'>>,
+  ): Promise<codec.DeviceState> {
     const resp = await this.rpc(HOME_CONTROL_SERVICE, 'UpdateTraits', body);
-    return this.stateFrom(resp, deviceId, fallbackOnOff);
+    return this.stateFrom(resp, deviceId, fallback);
   }
 
   private async stateFrom(
     resp: unknown,
     deviceId: string,
-    fallbackOnOff?: boolean,
-    fallbackLocked?: boolean,
+    fallback?: Partial<Pick<codec.DeviceState, 'onOff' | 'locked' | 'running' | 'paused' | 'docked'>>,
   ): Promise<codec.DeviceState> {
     const echoed = codec.parseGetTraits(resp).find((s) => s.id === deviceId);
     if (echoed) return echoed;
@@ -244,18 +279,22 @@ export class FoyerClient {
     return {
       id: deviceId,
       online: true,
-      onOff: fallbackOnOff ?? null,
+      onOff: fallback?.onOff ?? null,
       brightnessPct: null,
       colorTemperatureK: null,
       volumePct: null,
       muted: null,
-      locked: fallbackLocked ?? null,
+      locked: fallback?.locked ?? null,
       jammed: null,
       thermostatMode: null,
       setpointC: null,
       setpointF: null,
       ambientC: null,
       temperatureUnit: null,
+      running: fallback?.running ?? null,
+      paused: fallback?.paused ?? null,
+      pausable: null,
+      docked: fallback?.docked ?? null,
     };
   }
 

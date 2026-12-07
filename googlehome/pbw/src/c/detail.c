@@ -5,18 +5,21 @@
 // changes it and a tap sends it. Unlocking takes two presses (or taps) within 3 s.
 #include "googlehome.h"
 
-enum { ROW_POWER, ROW_BRIGHT, ROW_CTEMP, ROW_VOLUME, ROW_SETPT, ROW_MODE, ROW_LOCK, ROW_FAV };
+enum {
+  ROW_POWER, ROW_START_STOP, ROW_PAUSE, ROW_DOCK, ROW_BRIGHT, ROW_CTEMP, ROW_VOLUME,
+  ROW_SETPT, ROW_MODE, ROW_LOCK, ROW_FAV, ROW_COUNT,
+};
 
 static Window *s_window;
 static MenuLayer *s_menu;
 static bool s_shown;  // between appear and unload
 static int s_index;  // row of the device shown; follows s_key when the list changes
 static int s_key;
-static int s_rows[8], s_row_count;
+static int s_rows[ROW_COUNT], s_row_count;
 // Unlocking takes a second press within 3 s, so a stray press or tap can't open a door.
 static AppTimer *s_unlock_timer;
 static int s_unlock_key;
-static char s_value[8][24];
+static char s_value[ROW_COUNT][24];
 
 // --- debounced send ---------------------------------------------------------------------------
 
@@ -246,9 +249,12 @@ static void level_push(int op) {
 // --- detail menu -------------------------------------------------------------------------------
 
 static void rebuild_rows(void) {
-  uint16_t f = dev()->flags;
+  uint32_t f = dev()->flags;
   s_row_count = 0;
   if (f & FLAG_CAN_POWER) s_rows[s_row_count++] = ROW_POWER;
+  if (f & FLAG_CAN_START_STOP) s_rows[s_row_count++] = ROW_START_STOP;
+  if ((f & FLAG_CAN_PAUSE) && (f & (FLAG_RUNNING | FLAG_PAUSED))) s_rows[s_row_count++] = ROW_PAUSE;
+  if (f & FLAG_CAN_DOCK) s_rows[s_row_count++] = ROW_DOCK;
   if (f & FLAG_CAN_BRIGHT) s_rows[s_row_count++] = ROW_BRIGHT;
   if (f & FLAG_CAN_CTEMP) s_rows[s_row_count++] = ROW_CTEMP;
   if (f & FLAG_CAN_VOLUME) s_rows[s_row_count++] = ROW_VOLUME;
@@ -308,6 +314,19 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *d
   const char *title = "";
   switch (row) {
     case ROW_POWER: title = "Power"; strcpy(v, d->flags & FLAG_ON ? "On" : "Off"); break;
+    case ROW_START_STOP:
+      title = d->flags & FLAG_RUNNING ? "Stop" : "Start";
+      strcpy(v, d->flags & FLAG_RUNNING ? "Running" : d->flags & FLAG_PAUSED ? "Paused" :
+                d->flags & FLAG_DOCKED ? "Docked" : "Stopped");
+      break;
+    case ROW_PAUSE:
+      title = d->flags & FLAG_PAUSED ? "Resume" : "Pause";
+      strcpy(v, d->flags & FLAG_PAUSED ? "Paused" : "Running");
+      break;
+    case ROW_DOCK:
+      title = "Return to dock";
+      strcpy(v, d->flags & FLAG_DOCKED ? "Docked" : "Send home");
+      break;
     case ROW_BRIGHT: title = "Brightness"; level_text(v, 24, OP_BRIGHT, d->bright); break;
     case ROW_CTEMP: title = "Warmth"; level_text(v, 24, OP_CTEMP, d->ctemp); break;
     case ROW_VOLUME: title = "Volume"; level_text(v, 24, OP_VOLUME, d->volume); break;
@@ -360,6 +379,13 @@ static void mode_menu_open(void) {
   });
 }
 
+static void clamp_selection(void) {
+  MenuIndex idx = menu_layer_get_selected_index(s_menu);
+  if (s_row_count > 0 && idx.row >= s_row_count) {
+    menu_layer_set_selected_index(s_menu, (MenuIndex) { 0, s_row_count - 1 }, MenuRowAlignCenter, false);
+  }
+}
+
 static void select_click(MenuLayer *m, MenuIndex *index, void *ctx) {
   Device *d = dev();
   switch (s_rows[index->row]) {
@@ -370,6 +396,32 @@ static void select_click(MenuLayer *m, MenuIndex *index, void *ctx) {
       send_action(s_key, OP_POWER, on);
       break;
     }
+    case ROW_START_STOP: {
+      bool run = !(d->flags & FLAG_RUNNING);
+      if (run) d->flags = (d->flags | FLAG_RUNNING) & ~(FLAG_PAUSED | FLAG_DOCKED);
+      else d->flags &= ~(FLAG_RUNNING | FLAG_PAUSED);
+      strncpy(d->status, run ? "Starting…" : "Stopping…", sizeof(d->status));
+      send_action(s_key, OP_START_STOP, run);
+      rebuild_rows();
+      list_reload();
+      break;
+    }
+    case ROW_PAUSE: {
+      bool pause = !(d->flags & FLAG_PAUSED);
+      if (pause) d->flags = (d->flags | FLAG_PAUSED) & ~FLAG_RUNNING;
+      else d->flags = (d->flags | FLAG_RUNNING) & ~FLAG_PAUSED;
+      strncpy(d->status, pause ? "Pausing…" : "Resuming…", sizeof(d->status));
+      send_action(s_key, OP_PAUSE, pause);
+      list_reload();
+      break;
+    }
+    case ROW_DOCK:
+      d->flags &= ~(FLAG_RUNNING | FLAG_PAUSED);
+      strncpy(d->status, "Docking…", sizeof(d->status));
+      send_action(s_key, OP_DOCK, 1);
+      rebuild_rows();
+      list_reload();
+      break;
     case ROW_BRIGHT: level_push(OP_BRIGHT); return;
     case ROW_CTEMP: level_push(OP_CTEMP); return;
     case ROW_VOLUME: level_push(OP_VOLUME); return;
@@ -401,6 +453,7 @@ static void select_click(MenuLayer *m, MenuIndex *index, void *ctx) {
       break;
   }
   menu_layer_reload_data(s_menu);
+  clamp_selection();
 }
 
 void detail_reload(void) {
@@ -414,6 +467,7 @@ void detail_reload(void) {
   }
   rebuild_rows();
   menu_layer_reload_data(s_menu);
+  clamp_selection();
   if (s_level_layer) {
     // The phone's word wins (a refused change, another unit) unless a press is still to be sent.
 #ifdef PBL_TOUCH
